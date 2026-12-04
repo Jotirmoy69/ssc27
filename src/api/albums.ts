@@ -13,7 +13,26 @@ export type PhotoEntry = {
   ownerEmail: string;
   ownerName?: string;
   uploadedAt: string;
+  /** Admin-only (worker strips these for everyone else). */
+  uploadIp?: string;
+  uploadDevice?: string;
 };
+
+/** Turn a raw User-Agent into a short "Browser on OS" label. */
+export function describeDevice(ua?: string): string {
+  if (!ua) return '';
+  const os = /Windows/i.test(ua) ? 'Windows'
+    : /Android/i.test(ua) ? 'Android'
+    : /iPhone|iPad|iPod/i.test(ua) ? 'iOS'
+    : /Mac OS X|Macintosh/i.test(ua) ? 'macOS'
+    : /Linux/i.test(ua) ? 'Linux' : 'Unknown OS';
+  const browser = /Edg\//i.test(ua) ? 'Edge'
+    : /OPR\/|Opera/i.test(ua) ? 'Opera'
+    : /Firefox\//i.test(ua) ? 'Firefox'
+    : /Chrome\//i.test(ua) ? 'Chrome'
+    : /Safari\//i.test(ua) ? 'Safari' : 'Unknown browser';
+  return `${browser} on ${os}`;
+}
 
 export type StoredAlbum = {
   id: string;
@@ -52,6 +71,8 @@ export function normalizePhoto(photo: string | PhotoEntry): PhotoEntry {
     ownerEmail: photo.ownerEmail || '',
     ownerName: photo.ownerName,
     uploadedAt: photo.uploadedAt || '',
+    uploadIp: photo.uploadIp,
+    uploadDevice: photo.uploadDevice,
   };
 }
 
@@ -97,6 +118,8 @@ export function redactAlbumForViewer(
         ...photo,
         ownerEmail: '',
         ownerName: undefined,
+        uploadIp: undefined,
+        uploadDevice: undefined,
       };
     }),
   };

@@ -1,7 +1,10 @@
+import { useState } from 'react';
+import { AdminStats } from './admin-stats';
 import { useAuth } from './auth-context';
 
 export function AuthChip() {
   const { user, isAdmin, ready, openLogin, signOut } = useAuth();
+  const [showStats, setShowStats] = useState(false);
 
   if (!ready) return null;
 
@@ -26,6 +29,12 @@ export function AuthChip() {
         <span className="auth-chip__name">{user.name}</span>
         {isAdmin ? <span className="auth-chip__badge">Admin</span> : null}
       </span>
+      {isAdmin ? (
+        <button type="button" className="auth-chip__signout" onClick={() => setShowStats(true)}>
+          Stats
+        </button>
+      ) : null}
+      {showStats ? <AdminStats onClose={() => setShowStats(false)} /> : null}
       <button type="button" className="auth-chip__signout" onClick={signOut}>
         Sign out
       </button>

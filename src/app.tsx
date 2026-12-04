@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { SquiCircleFilterStatic } from '@/components/ui/skiper-ui/skiper63';
 import PagePreloader from '@/components/ui/smoothui/page-preloader';
 import { AuthChip } from './auth/auth-chip';
@@ -38,7 +39,8 @@ export function App() {
           startCovered
         />
         <AuthChip />
-        <Projects /> 
+        <Projects />
+        <Analytics />
       </div>
     </AuthProvider>
   );

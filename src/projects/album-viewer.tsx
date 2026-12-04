@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { gsap } from 'gsap';
 import { SmoothInput } from '@/components/ui/skiper-ui/skiper106';
-import { canDeletePhoto, getUploaderDisplay, type PhotoEntry } from '../api/albums';
+import { canDeletePhoto, describeDevice, getUploaderDisplay, type PhotoEntry } from '../api/albums';
 import { useSmoothScroll } from '../lib/smooth-scroll';
 import {
   descriptionStorageKey,
@@ -418,6 +418,28 @@ export function AlbumViewer({
                 <div className={`photo-preview__uploader photo-preview__uploader--${previewUploader.kind}`}>
                   <span className="photo-preview__uploader-label">Uploaded by</span>
                   <span className="photo-preview__uploader-value">{previewUploader.label}</span>
+                </div>
+              ) : null}
+              {isAdmin && preview.photo.uploadedAt ? (
+                <div className="photo-preview__uploader photo-preview__uploader--admin">
+                  <span className="photo-preview__uploader-label">Uploaded</span>
+                  <span className="photo-preview__uploader-value">
+                    {new Date(preview.photo.uploadedAt).toLocaleString()}
+                  </span>
+                </div>
+              ) : null}
+              {isAdmin && preview.photo.uploadIp ? (
+                <div className="photo-preview__uploader photo-preview__uploader--admin">
+                  <span className="photo-preview__uploader-label">IP</span>
+                  <span className="photo-preview__uploader-value">{preview.photo.uploadIp}</span>
+                </div>
+              ) : null}
+              {isAdmin && preview.photo.uploadDevice ? (
+                <div className="photo-preview__uploader photo-preview__uploader--admin">
+                  <span className="photo-preview__uploader-label">Device</span>
+                  <span className="photo-preview__uploader-value" title={preview.photo.uploadDevice}>
+                    {describeDevice(preview.photo.uploadDevice)}
+                  </span>
                 </div>
               ) : null}
               <h2 className="photo-preview__heading">Description</h2>
