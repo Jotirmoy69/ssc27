@@ -9,7 +9,7 @@ import { AuthProvider } from './auth/auth-context';
 import { preloadSchoolMemories } from './api/preload-school-memories';
 import { Projects } from './projects';
 
-const INTRO_LINES = ['Built by Jotirmoy', 'For SSC 27', 'AKA Somuttoron 27'];
+const INTRO_LINES = ['Built by ROBO GANG', 'For SSC 27', 'AKA Somuttoron 27'];
 const LINE_MS = 1500;
 const MIN_HOLD_MS = INTRO_LINES.length * LINE_MS;
 
