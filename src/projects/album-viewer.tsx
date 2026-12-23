@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { gsap } from 'gsap';
 import { SmoothInput } from '@/components/ui/skiper-ui/skiper106';
@@ -10,6 +10,16 @@ import {
   persistSharedDescriptions,
 } from '../api/descriptions';
 import { AnimatedPlusIcon } from './animated-plus-icon';
+import { PhotoStage } from './photo-stage';
+import { PhotoFilmstrip } from './photo-filmstrip';
+import { buildShareUrl } from '../lib/deep-link';
+import {
+  EMPTY_REACTION,
+  REACTION_EMOJIS,
+  fetchReactions,
+  toggleReaction,
+  type ReactionState,
+} from '../api/reactions';
 import type { Project } from './projetcs.data';
 
 export type AlbumOrigin = {
@@ -31,6 +41,12 @@ type AlbumViewerProps = {
   isAdmin?: boolean;
   /** `stairs` skips the thumbnail expand and reveals fullscreen under the curtain. */
   transition?: 'expand' | 'stairs';
+  /** Controlled deep-link photo (storage key). `null` = no photo open. */
+  activePhotoKey?: string | null;
+  /** Reports the open photo's storage key (or null) so the URL can follow. */
+  onPreviewChange?: (photoKey: string | null) => void;
+  /** Ask the user to sign in (used by reactions). */
+  onRequireAuth?: () => void;
 };
 
 type PreviewPhoto = {
@@ -139,6 +155,9 @@ export function AlbumViewer({
   currentUserId = null,
   isAdmin = false,
   transition = 'expand',
+  activePhotoKey,
+  onPreviewChange,
+  onRequireAuth,
 }: AlbumViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
@@ -158,6 +177,38 @@ export function AlbumViewer({
   const [saveError, setSaveError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [playing, setPlaying] = useState(false);
+  // null = Worker has no reactions endpoint yet → hide the feature.
+  const [reactions, setReactions] = useState<Record<string, ReactionState> | null>(null);
+  const [reactionError, setReactionError] = useState('');
+  const lastReportedRef = useRef<string | null>(null);
+  const onPreviewChangeRef = useRef(onPreviewChange);
+  onPreviewChangeRef.current = onPreviewChange;
+
+  const photosRef = useRef(project.photos);
+  photosRef.current = project.photos;
+
+  const stepPreview = useCallback((delta: number) => {
+    setPreview((current) => {
+      const photos = photosRef.current;
+      if (!current || photos.length < 2) return current;
+      const index = (current.index + delta + photos.length) % photos.length;
+      return { photo: photos[index], index };
+    });
+    setSaveError('');
+    setDeleteError('');
+  }, []);
+  const showPrev = useCallback(() => stepPreview(-1), [stepPreview]);
+  const showNext = useCallback(() => stepPreview(1), [stepPreview]);
+  const togglePlay = useCallback(() => setPlaying((value) => !value), []);
+
+  const selectPreview = useCallback((index: number) => {
+    const photo = photosRef.current[index];
+    if (!photo) return;
+    setPreview({ photo, index });
+    setSaveError('');
+    setDeleteError('');
+  }, []);
 
   useSmoothScroll(contentRef);
   useSmoothScroll(previewCardRef, { enabled: Boolean(preview) });
@@ -296,14 +347,101 @@ export function AlbumViewer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [preview]);
 
+  const previewOpen = Boolean(preview);
   useEffect(() => {
     const overlay = previewRef.current;
-    if (!overlay || !preview) return;
+    if (!overlay || !previewOpen) return;
 
     const card = overlay.querySelector<HTMLElement>('.photo-preview__card');
     gsap.fromTo(overlay, { opacity: 0 }, { opacity: 1, duration: 0.28, ease: 'power2.out' });
     gsap.fromTo(card, { opacity: 0, scale: 0.94, y: 16 }, { opacity: 1, scale: 1, y: 0, duration: 0.4, ease: 'power3.out' });
-  }, [preview]);
+  }, [previewOpen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchReactions()
+      .then((map) => {
+        if (!cancelled) setReactions(map);
+      })
+      .catch(() => {
+        if (!cancelled) setReactions(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, currentUserId]);
+
+  // Deep links: open the photo named by the URL, close when the URL drops it.
+  useEffect(() => {
+    if (activePhotoKey === undefined || activePhotoKey === lastReportedRef.current) return;
+    if (!activePhotoKey) {
+      lastReportedRef.current = null;
+      setPreview(null);
+      return;
+    }
+    const photos = photosRef.current;
+    const index = photos.findIndex((item) => descriptionStorageKey(item.url) === activePhotoKey);
+    if (index < 0) return;
+    lastReportedRef.current = activePhotoKey;
+    setPreview({ photo: photos[index], index });
+  }, [activePhotoKey, project.photos]);
+
+  const openKey = preview ? descriptionStorageKey(preview.photo.url) : null;
+  useEffect(() => {
+    if (openKey === lastReportedRef.current) return;
+    lastReportedRef.current = openKey;
+    onPreviewChangeRef.current?.(openKey);
+  }, [openKey]);
+
+  // Slideshow: advance every few seconds while a photo is open.
+  useEffect(() => {
+    if (!preview) {
+      setPlaying(false);
+      return;
+    }
+    if (!playing) return;
+    const timer = window.setInterval(() => stepPreview(1), 3500);
+    return () => window.clearInterval(timer);
+  }, [playing, preview, stepPreview]);
+
+  // Warm the cache for the neighbours so next/prev feel instant.
+  const previewIndex = preview?.index ?? -1;
+  useEffect(() => {
+    if (previewIndex < 0) return;
+    const photos = photosRef.current;
+    [previewIndex - 1, previewIndex + 1].forEach((i) => {
+      const photo = photos[(i + photos.length) % photos.length];
+      if (photo) new Image().src = photo.url;
+    });
+  }, [previewIndex]);
+
+  const reaction = (preview && reactions?.[descriptionStorageKey(preview.photo.url)]) || EMPTY_REACTION;
+  const react = async (emoji: string) => {
+    if (!preview) return;
+    if (!currentUserId) {
+      onRequireAuth?.();
+      return;
+    }
+    const key = descriptionStorageKey(preview.photo.url);
+    const before = reactions?.[key] ?? EMPTY_REACTION;
+    const had = before.mine.includes(emoji);
+    const count = Math.max(0, (before.counts[emoji] ?? 0) + (had ? -1 : 1));
+    const counts = { ...before.counts, [emoji]: count };
+    if (!count) delete counts[emoji];
+    const optimistic: ReactionState = {
+      counts,
+      mine: had ? before.mine.filter((item) => item !== emoji) : [...before.mine, emoji],
+    };
+    setReactionError('');
+    setReactions((prev) => ({ ...(prev ?? {}), [key]: optimistic }));
+    try {
+      const server = await toggleReaction(key, emoji);
+      setReactions((prev) => ({ ...(prev ?? {}), [key]: server }));
+    } catch (error) {
+      setReactions((prev) => ({ ...(prev ?? {}), [key]: before }));
+      setReactionError(error instanceof Error ? error.message : 'Could not save reaction');
+    }
+  };
 
   const previewKey = preview ? descriptionStorageKey(preview.photo.url) : '';
   const previewUser = currentUserId ? { id: currentUserId } : null;
@@ -398,20 +536,20 @@ export function AlbumViewer({
                 <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
               </svg>
             </button>
-            <div className="photo-preview__image">
-              <img
-                className="photo-preview__image-blur"
-                src={preview.photo.url}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-              />
-              <img
-                className="photo-preview__image-full"
+            <div className="photo-preview__left">
+              <PhotoStage
                 src={preview.photo.url}
                 alt={`${project.person} photo ${preview.index + 1}`}
-                draggable={false}
+                position={preview.index + 1}
+                total={project.photos.length}
+                fileLabel={`${project.person.replace(/[^\w-]+/g, '-').toLowerCase() || 'photo'}-${preview.index + 1}`}
+                shareUrl={buildShareUrl(project.albumId, descriptionStorageKey(preview.photo.url))}
+                playing={playing}
+                onPrev={showPrev}
+                onNext={showNext}
+                onTogglePlay={togglePlay}
               />
+              <PhotoFilmstrip photos={project.photos} index={preview.index} onSelect={selectPreview} />
             </div>
             <div className="photo-preview__meta">
               {previewUploader ? (
@@ -442,6 +580,28 @@ export function AlbumViewer({
                   </span>
                 </div>
               ) : null}
+              {reactions ? (
+                <div className="photo-reactions" role="group" aria-label="Reactions">
+                  {REACTION_EMOJIS.map((emoji) => {
+                    const active = reaction.mine.includes(emoji);
+                    const count = reaction.counts[emoji] ?? 0;
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        className={`photo-reactions__btn${active ? ' is-active' : ''}`}
+                        aria-pressed={active}
+                        title={currentUserId ? undefined : 'Sign in to react'}
+                        onClick={() => void react(emoji)}
+                      >
+                        <span aria-hidden="true">{emoji}</span>
+                        {count ? <span className="photo-reactions__count">{count}</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {reactionError ? <p className="photo-preview__save-error">{reactionError}</p> : null}
               <h2 className="photo-preview__heading">Description</h2>
               <EditableDescription
                 value={descriptions[previewKey] ?? ''}

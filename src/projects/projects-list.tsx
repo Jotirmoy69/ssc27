@@ -7,7 +7,19 @@ type ProjectsListProps = {
   onAddAlbum: () => void;
 };
 
+/**
+ * Almond eye. The upper and lower lids are the same arcs squashed with scaleY,
+ * so "closed" is a gentle flat curve and "open" is the full almond — one motion.
+ */
 function EyeIcon() {
+  const stroke = {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.5,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  } as const;
+
   return (
     <svg
       className="eye-icon"
@@ -18,85 +30,13 @@ function EyeIcon() {
       fill="none"
       aria-hidden="true"
     >
-      <g transform="translate(0 -2)">
-        <path
-          className="eye-icon__closed"
-          d="M 3 14 C 6.2 12.4 9 11.7 12 11.7 S 17.8 12.4 21 14"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.5"
-        />
-
-        <g className="eye-icon__open">
-          <path
-            className="eye-icon__lid"
-            d="M 2.4787 10.6666 c 2.42 -2.468 5.792 -4 9.5213 -4 s 7.1013 1.5307 9.5213 4"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.5"
-          />
-          <circle
-            className="eye-icon__pupil"
-            cx="12"
-            cy="14"
-            r="3.6667"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.5"
-          />
-          <g className="eye-icon__lashes">
-            <line
-              x1="5.3613"
-              y1="8.4373"
-              x2="3.6667"
-              y2="5.6667"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
-            <line
-              x1="9.7333"
-              y1="6.8586"
-              x2="9.0973"
-              y2="3.692"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
-            <line
-              x1="18.6386"
-              y1="8.4373"
-              x2="20.3333"
-              y2="5.6667"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
-            <line
-              x1="14.2666"
-              y1="6.8586"
-              x2="14.9026"
-              y2="3.692"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
-          </g>
-        </g>
+      <circle className="eye-icon__pupil" cx="12" cy="12" r="3.2" {...stroke} />
+      <path className="eye-icon__lid eye-icon__lid--top" d="M2.5 12C5 8 8.3 6.2 12 6.2S19 8 21.5 12" {...stroke} />
+      <path className="eye-icon__lid eye-icon__lid--bottom" d="M2.5 12C5 16 8.3 17.8 12 17.8S19 16 21.5 12" {...stroke} />
+      <g className="eye-icon__lashes">
+        <path d="M6.4 13.7 5.6 15.5" {...stroke} />
+        <path d="M12 14.4v2.1" {...stroke} />
+        <path d="M17.6 13.7 18.4 15.5" {...stroke} />
       </g>
     </svg>
   );

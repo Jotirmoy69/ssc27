@@ -29,6 +29,7 @@ import {
   type CreatedAlbumPayload,
 } from './album-upload';
 import { AlbumViewer, type AlbumOrigin } from './album-viewer';
+import { buildHash, parseHash } from '../lib/deep-link';
 import { ProjectsList } from './projects-list';
 import { ProjectsSwitcher } from './projects-switcher';
 import { ProjectsWrapper } from './projects-wrapper';
@@ -72,6 +73,8 @@ export function Projects() {
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [stairsActive, setStairsActive] = useState(false);
   const openingRef = useRef(false);
+  const [photoKey, setPhotoKey] = useState<string | null>(null);
+  const initialLinkRef = useRef(false);
 
   const syncAlbums = async (force = false) => {
     const albums = await fetchSharedAlbums(force);
@@ -103,6 +106,65 @@ export function Projects() {
       return next ? { ...prev, project: next } : prev;
     });
   }, [projects]);
+
+  // Deep link on first load: #a=<albumId>&p=<photoKey> opens that album/photo.
+  useEffect(() => {
+    if (initialLinkRef.current || projects.length === 0) return;
+    initialLinkRef.current = true;
+    const link = parseHash(window.location.hash);
+    const project = link && projects.find((item) => item.albumId === link.albumId);
+    if (!link || !project) return;
+    setPhotoKey(link.photoKey);
+    setOpenAlbum({
+      project,
+      origin: { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight, image: project.image },
+    });
+  }, [projects]);
+
+  // Back/forward: make state follow the URL.
+  useEffect(() => {
+    const onPop = () => {
+      const link = parseHash(window.location.hash);
+      if (!link) {
+        setOpenAlbum(null);
+        setPhotoKey(null);
+        return;
+      }
+      setPhotoKey(link.photoKey);
+      setOpenAlbum((prev) => {
+        if (prev?.project.albumId === link.albumId) return prev;
+        const project = projects.find((item) => item.albumId === link.albumId);
+        return project
+          ? {
+              project,
+              origin: { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight, image: project.image },
+            }
+          : prev;
+      });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [projects]);
+
+  // State → URL. Going deeper pushes an entry (so Back steps out); going shallower pops it.
+  const openAlbumId = openAlbum?.project.albumId ?? null;
+  useEffect(() => {
+    if (!initialLinkRef.current && window.location.hash) return; // wait for the initial deep link
+    const desired = buildHash(openAlbumId, openAlbumId ? photoKey : null);
+    if (window.location.hash === desired || (!window.location.hash && !desired)) return;
+    const depth = (hash: string) => (hash ? (parseHash(hash)?.photoKey ? 2 : 1) : 0);
+    const from = depth(window.location.hash);
+    const to = depth(desired);
+    const target = desired || window.location.pathname + window.location.search;
+    if (to > from) {
+      window.history.pushState({ smDeep: true }, '', target);
+    } else if (to < from && window.history.state?.smDeep) {
+      window.history.back();
+    } else {
+      // Same depth (photo → photo) or an entry we didn't push: swap in place.
+      window.history.replaceState(window.history.state, '', target);
+    }
+  }, [openAlbumId, photoKey]);
 
   useGSAP(() => {
     const wrapper = document.querySelector('.wrapper');
@@ -358,6 +420,9 @@ export function Projects() {
           onClose={handleCloseAlbum}
           isAdmin={isAdmin}
           currentUserId={user?.id ?? null}
+          activePhotoKey={photoKey}
+          onPreviewChange={setPhotoKey}
+          onRequireAuth={() => requireAuth()}
           onDeletePhoto={handleDeletePhoto}
           onEditAlbum={
             canManageOpenAlbum

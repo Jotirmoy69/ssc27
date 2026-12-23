@@ -1,4 +1,4 @@
-import { apiFetch, imageUrl, photoKeyFromUrl } from './school-memories';
+import { apiFetch, getAuthToken, imageUrl, photoKeyFromUrl } from './school-memories';
 
 export type PhotoOwner = {
   id: string;
@@ -146,9 +146,14 @@ export function getUploaderDisplay(
 }
 
 let cachedAlbums: Promise<StoredAlbum[]> | null = null;
+/** Token the cache was fetched with — the Worker redacts uploader emails per viewer. */
+let cachedFor: string | null = null;
 
 export function fetchSharedAlbums(force = false): Promise<StoredAlbum[]> {
-  if (!cachedAlbums || force) {
+  const token = getAuthToken();
+  // A fetch made before sign-in finished (no token) must not be reused once we have one.
+  if (!cachedAlbums || force || token !== cachedFor) {
+    cachedFor = token;
     cachedAlbums = (async () => {
       // Worker owns the album sidecar now — sidecars are hidden from /api/images.
       const response = await apiFetch('/api/albums');
@@ -165,6 +170,7 @@ export function fetchSharedAlbums(force = false): Promise<StoredAlbum[]> {
 }
 
 function cacheAlbums(albums: StoredAlbum[]): void {
+  cachedFor = getAuthToken();
   cachedAlbums = Promise.resolve(albums);
 }
 
